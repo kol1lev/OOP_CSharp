@@ -3,7 +3,7 @@ using Solitaire.Core;
 
 namespace Solitaire;
 
-internal sealed class GameBoard : Control
+internal sealed class GameBoard : ScrollableControl
 {
     public const string Help = "Откройте карту из колоды или выберите карту, затем нажмите на стопку назначения.";
 
@@ -25,6 +25,7 @@ internal sealed class GameBoard : Control
     public GameBoard(Game game)
     {
         _game = game;
+        AutoScroll = true;
         DoubleBuffered = true;
         ResizeRedraw = true;
     }
@@ -54,7 +55,22 @@ internal sealed class GameBoard : Control
         int height = width * 13 / 10;
         int left = (ClientSize.Width - width * 7 - gap * 6) / 2;
         int step = width + gap;
-        const int top = 49;
+        int openStep = Math.Clamp(width / 3, 22, 34);
+        int closedStep = Math.Max(9, width / 7);
+        int longest = 0;
+        foreach (TableauPile pile in _game.Columns)
+        {
+            int depth = 0;
+            for (int i = 0; i < pile.Count - 1; i++)
+                depth += pile.Cards[i].IsFaceUp ? openStep : closedStep;
+
+            longest = Math.Max(longest, depth);
+        }
+        var content = new Size(0, 49 + height * 2 + 60 + longest + 16);
+        if (AutoScrollMinSize != content)
+            AutoScrollMinSize = content;
+
+        int top = 49 + AutoScrollPosition.Y;
         int bottom = top + height + 60;
 
         var stock = new Rectangle(left, top, width, height);
@@ -78,8 +94,14 @@ internal sealed class GameBoard : Control
         for (int i = 0; i < _game.Columns.Count; i++)
         {
             var bounds = new Rectangle(left + i * step, bottom, width, height);
-            DrawColumn(graphics, _game.Columns[i], bounds);
+            DrawColumn(graphics, _game.Columns[i], bounds, openStep, closedStep);
         }
+    }
+
+    protected override void OnScroll(ScrollEventArgs se)
+    {
+        base.OnScroll(se);
+        Invalidate();
     }
 
     private void DrawTop(Graphics graphics, CardPile pile, Rectangle bounds, string empty)
@@ -92,7 +114,7 @@ internal sealed class GameBoard : Control
         _hits.Add((bounds, pile, pile.Count - 1));
     }
 
-    private void DrawColumn(Graphics graphics, TableauPile pile, Rectangle bounds)
+    private void DrawColumn(Graphics graphics, TableauPile pile, Rectangle bounds, int openStep, int closedStep)
     {
         if (pile.Count == 0)
         {
@@ -101,32 +123,21 @@ internal sealed class GameBoard : Control
             return;
         }
 
-        int openStep = Math.Clamp(bounds.Width / 3, 22, 34);
-        int closedStep = Math.Max(9, bounds.Width / 7);
-        int total = 0;
-        for (int i = 0; i < pile.Count - 1; i++)
-            total += pile.Cards[i].IsFaceUp ? openStep : closedStep;
-
-        // Уменьшаем перекрытие только настолько, чтобы низ столбца остался в окне.
-        int available = Math.Max(0, ClientSize.Height - bounds.Bottom - 12);
-        float scale = total > available ? (float)available / total : 1f;
-        float y = bounds.Y;
         for (int i = 0; i < pile.Count; i++)
         {
             Card card = pile.Cards[i];
-            bounds.Y = (int)y;
             DrawCard(graphics, bounds, card, pile == _selectedPile && i >= _selectedIndex);
             _hits.Add((bounds, pile, i));
-            y += (card.IsFaceUp ? openStep : closedStep) * scale;
+            bounds.Y += card.IsFaceUp ? openStep : closedStep;
         }
     }
 
     private static void DrawLabel(Graphics graphics, Rectangle bounds, string text)
     {
-        using var font = new Font("Segoe UI", 10, FontStyle.Bold);
+        using var font = new Font("Segoe UI", 9, FontStyle.Bold);
         using var brush = new SolidBrush(SoftWhite);
-        using var format = new StringFormat { Alignment = StringAlignment.Center };
-        var label = new Rectangle(bounds.X, bounds.Y - 27, bounds.Width, 25);
+        using var format = new StringFormat { Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+        var label = new Rectangle(bounds.X - 7, bounds.Y - 27, bounds.Width + 14, 25);
         graphics.DrawString(text, font, brush, label, format);
     }
 
@@ -213,6 +224,7 @@ internal sealed class GameBoard : Control
         if (e.Button != MouseButtons.Left || _game.IsWon)
             return;
 
+        Focus();
         int hit = _hits.FindLastIndex(item => item.Bounds.Contains(e.Location));
         if (hit < 0)
         {

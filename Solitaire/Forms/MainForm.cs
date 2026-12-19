@@ -39,7 +39,7 @@ internal sealed class MainForm : Form
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
         var newButton = MakeButton("Новая игра", 128);
-        _undoButton = MakeButton("Отменить ход", 144);
+        _undoButton = MakeButton("Отмена", 106);
         actions.Controls.Add(newButton);
         actions.Controls.Add(_undoButton);
         bar.Controls.Add(actions, 0, 0);
@@ -82,6 +82,7 @@ internal sealed class MainForm : Form
     {
         _game.NewGame();
         _clock.Restart();
+        _board.AutoScrollPosition = Point.Empty;
         _board.ClearSelection();
         UpdateInfo(GameBoard.Help);
     }
@@ -109,6 +110,7 @@ internal sealed class MainForm : Form
     private void UpdateInfo(string message)
     {
         _undoButton.Enabled = _game.CanUndo;
+        _undoButton.BackColor = _game.CanUndo ? Color.FromArgb(35, 83, 67) : Color.FromArgb(131, 165, 149);
         _moves.Text = $"Ходы  {_game.MoveCount}";
         _status.Text = message;
         UpdateTime();
